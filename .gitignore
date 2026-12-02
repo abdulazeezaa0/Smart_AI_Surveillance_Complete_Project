@@ -1,0 +1,15 @@
+venv/
+.venv/
+.venv*/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
+media/events/*
+media/uploads/
+media/analysis/
+logs/*.log
+.venv312-install.log
+*.pt
+.vscode/
+.idea/

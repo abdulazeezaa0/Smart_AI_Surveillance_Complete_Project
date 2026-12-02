@@ -1,0 +1,26 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Smart AI Surveillance{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'css/style.css' %}?v=5">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>🛡️ Smart AI Surveillance</h1>
+    <p>Deep-learning powered monitoring dashboard</p>
+  </div>
+  <div class="live-pill"><span></span> AI ENGINE ACTIVE</div>
+</header>
+<nav>
+  <a href="/">Dashboard</a>
+  <a href="/events/">Events</a>
+  <a href="/admin/">Admin</a>
+</nav>
+<main>{% block content %}{% endblock %}</main>
+<footer>Academic prototype • Use responsibly • Visual indicators are not medical diagnoses</footer>
+</body>
+</html>

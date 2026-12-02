@@ -1,0 +1,498 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | Smart AI Surveillance{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <span class="eyebrow">REAL-TIME SECURITY</span>
+    <h2>Command Center</h2>
+    <p>Monitor AI events, alerts and system health from one place.</p>
+  </div>
+  <div class="status-card"><b>● ONLINE</b><small>Backend service</small></div>
+</section>
+
+<section class="location-strip">
+  {% for camera in locations %}
+  <div class="location-status {% if camera.alert %}location-alert{% endif %}" data-camera-id="{{ camera.id }}" data-camera-name="{{ camera.name }}">
+    <span class="status-dot"></span><b>{{ camera.name }}</b><small>{{ camera.location }}</small>{% if camera.alert %}<strong> ALERT</strong>{% endif %}
+    {% if camera.video %}
+    <small class="camera-video-status">Video: {{ camera.video.status }}</small>
+    {% if camera.video.analyzed_video %}<video class="camera-video" controls autoplay loop muted playsinline preload="auto" src="{{ camera.video.analyzed_video.url }}"></video>{% elif camera.video.video %}<video class="camera-video" controls autoplay loop muted playsinline preload="auto" src="{{ camera.video.video.url }}"></video>{% endif %}
+    {% else %}<small class="camera-video-status">No uploaded video</small>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<section class="stats">
+  <div class="stat"><span>📷</span><b>{{ camera_count }}</b><small>Cameras</small></div>
+  <div class="stat"><span>🧠</span><b>YOLO</b><small>Detection engine</small></div>
+  <div class="stat"><span>📋</span><b>{{ event_count }}</b><small>Total events</small></div>
+  <div class="stat danger"><span>🚨</span><b>{{ critical_count }}</b><small>High/Critical events</small></div>
+</section>
+
+<section class="grid">
+  <div class="panel camera-panel">
+    <div class="panel-head">
+      <div>
+        <h3>Live Surveillance Feed</h3>
+        <small class="muted">Real-time YOLO object detection & restricted zone analysis</small>
+      </div>
+      <span class="tag">AI OVERLAY ACTIVE</span>
+    </div>
+    <div class="camera-stream-box">
+      <img class="camera-stream" src="{{ camera_stream_url }}" alt="Live AI camera feed">
+      <video class="browser-camera" autoplay muted playsinline hidden></video>
+      <div class="camera-status camera-live" id="camera-status">● Live AI Surveillance Stream Active</div>
+    </div>
+    <div class="camera-controls">
+      <label for="camera-device">Camera</label>
+      <select id="camera-device"><option value="">Default camera</option></select>
+      <button type="button" id="start-camera">Use this device</button>
+      <button type="button" id="stop-camera" class="secondary">Stop preview</button>
+      <button type="button" id="refresh-stream" class="secondary" title="Reconnect stream">🔄 Refresh stream</button>
+    </div>
+    <p class="camera-help">The AI feed displays the live webcam stream with real-time YOLO detections, tracking IDs, FPS counter, and restricted zone monitoring.</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h3>System Health</h3></div>
+    <div class="health"><span>●</span><div><b>Backend</b><small>Running</small></div></div>
+    <div class="health"><span>●</span><div><b>Database</b><small>Connected</small></div></div>
+    <div class="health"><span>●</span><div><b>AI Pipeline</b><small>Ready</small></div></div>
+    <div class="health"><span>●</span><div><b>Alert Manager</b><small>Armed</small></div></div>
+    <div class="alarm-controls"><b>Alarm Control</b><button type="button" id="mute-alarm">Mute siren</button><span id="alarm-state">Siren armed</span></div>
+  </div>
+</section>
+
+<section class="grid upload-grid">
+  <div class="panel">
+    <div class="panel-head"><h3>Upload Video</h3><span class="tag">FRAME-BY-FRAME AI ANALYSIS</span></div>
+    <form id="upload-form" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="file-picker">Select video<input id="video-file" type="file" name="video" accept="video/*,.mp4,.avi,.mov,.mkv,.webm,.flv,.wmv" required></label>
+      <label>Camera<select name="camera"><option value="">Default Camera (Auto-assign)</option>{% for camera in cameras %}<option value="{{ camera.id }}">{{ camera.name }}{% if camera.location %} · {{ camera.location }}{% endif %}</option>{% endfor %}</select></label>
+      <div class="form-row"><label>Location <span class="muted">Taken from camera or input</span></label><label>Zone<input name="zone" value="General" placeholder="e.g. B2"></label></div>
+      <button type="submit" class="primary-button">Analyze video</button>
+      <div class="progress-wrap"><div id="analysis-progress"></div></div><p id="upload-status" class="muted">Upload starts immediately. Analysis runs in the background and updates the selected camera.</p>
+    </form>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>Active Alerts</h3><span class="tag alert-tag">RED = DANGER</span></div>
+    <div id="active-alerts">{% for event in active_alerts %}<div class="active-alert"><b>{{ event.get_event_type_display }}</b><span>{{ event.location|default:"Live Camera" }} · {{ event.zone|default:"General" }}</span><small>{{ event.severity }}</small></div>{% empty %}<div class="empty">No active high-severity alerts.</div>{% endfor %}</div>
+  </div>
+</section>
+
+<section class="panel analysis-panel" id="analysis-result">
+  <div class="panel-head">
+    <div>
+      <h3 style="margin-bottom:4px;">📺 Video Analysis Output Screen</h3>
+      <small class="muted">Frame-by-frame deep learning surveillance detections & event playback</small>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <select id="past-video-select" class="video-selector" title="Select past uploaded video">
+        {% for pv in past_videos %}
+        <option value="{{ pv.id }}" {% if latest_analysis and latest_analysis.id == pv.id %}selected{% endif %}>
+          🎬 {{ pv.filename }} ({% if pv.camera %}{{ pv.camera.name }}{% else %}{{ pv.location }}{% endif %}){% if pv.dangerous_events %} [🚨 {{ pv.dangerous_events }} Alert{{ pv.dangerous_events|pluralize }}]{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <span id="analysis-result-badge" class="severity {% if latest_analysis and latest_analysis.dangerous_events %}critical{% else %}low{% endif %}">
+        {% if latest_analysis %}{{ latest_analysis.overall_result }}{% else %}READY{% endif %}
+      </span>
+    </div>
+  </div>
+  <div class="analysis-layout">
+    <div>
+      <video id="analyzed-video" class="analysis-video" controls autoplay loop muted playsinline preload="auto"
+        {% if latest_analysis and latest_analysis.analyzed_video %}src="{{ latest_analysis.analyzed_video.url }}"
+        {% elif latest_analysis and latest_analysis.video %}src="{{ latest_analysis.video.url }}"{% endif %}>
+      </video>
+    </div>
+    <div class="analysis-summary" id="analysis-summary">
+      {% if latest_analysis %}
+      <b>{{ latest_analysis.filename }}</b>
+      <p>{{ latest_analysis.camera.name|default:"Camera" }} · {{ latest_analysis.location }} · Zone {{ latest_analysis.zone }}</p>
+      <div class="result-grid">
+        <span>Duration <b>{{ latest_analysis.duration_seconds|floatformat:1 }}s</b></span>
+        <span>Persons <b>{{ latest_analysis.persons_detected }}</b></span>
+        <span>Dangerous events <b style="color:{% if latest_analysis.dangerous_events %}var(--red){% else %}var(--green){% endif %}">{{ latest_analysis.dangerous_events }}</b></span>
+        <span>Falls <b>{{ latest_analysis.falls_detected }}</b></span>
+        <span>Fire/smoke <b>{{ latest_analysis.fire_smoke_detections }}</b></span>
+        <span>Restricted entries <b>{{ latest_analysis.restricted_violations }}</b></span>
+      </div>
+      {% else %}
+      <div class="empty">No analysis loaded. Upload or select a video.</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="timeline" id="analysis-timeline"></div>
+</section>
+
+<section class="panel past-videos-section">
+  <div class="panel-head">
+    <div>
+      <h3 style="margin-bottom:4px;">📂 Past Uploaded Videos</h3>
+      <small class="muted">Click any past video to inspect and play in the Output Screen above</small>
+    </div>
+    <span class="tag">{{ past_videos|length }} VIDEOS AVAILABLE</span>
+  </div>
+  <div class="past-videos-grid">
+    {% for pv in past_videos %}
+    <div class="past-video-card {% if pv.dangerous_events %}card-alert{% endif %} {% if latest_analysis and latest_analysis.id == pv.id %}card-active{% endif %}"
+         data-analysis-id="{{ pv.id }}"
+         role="button"
+         tabindex="0">
+      <div class="card-video-preview">
+        {% if pv.analyzed_video %}
+        <video muted loop playsinline preload="metadata" src="{{ pv.analyzed_video.url }}"></video>
+        {% elif pv.video %}
+        <video muted loop playsinline preload="metadata" src="{{ pv.video.url }}"></video>
+        {% endif %}
+        <span class="preview-badge {% if pv.dangerous_events %}critical{% else %}low{% endif %}">
+          {% if pv.dangerous_events %}🚨 ALERT{% else %}✓ OK{% endif %}
+        </span>
+      </div>
+      <div class="card-info">
+        <strong title="{{ pv.filename }}">{{ pv.filename }}</strong>
+        <small class="muted">Cam: {{ pv.camera.name|default:"Camera" }} · Zone {{ pv.zone }}</small>
+        <div class="card-stats">
+          <span>⏱ {{ pv.duration_seconds|floatformat:0 }}s</span>
+          <span>👤 {{ pv.persons_detected }}</span>
+          {% if pv.dangerous_events %}
+          <span class="text-danger">🚨 {{ pv.dangerous_events }} threat{{ pv.dangerous_events|pluralize }}</span>
+          {% else %}
+          <span class="text-success">0 threats</span>
+          {% endif %}
+        </div>
+        <button type="button" class="view-btn">▶ View in Output Screen</button>
+      </div>
+    </div>
+    {% empty %}
+    <div class="empty">No past uploaded videos found. Upload a video above to see it analyzed.</div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h3>Recent Events</h3><a href="/events/">View all →</a></div>
+  {% if recent_events %}
+  <div class="table-wrap"><table>
+    <tr><th>Time</th><th>Event</th><th>Severity</th><th>Confidence</th></tr>
+    {% for event in recent_events %}
+    <tr><td>{{ event.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ event.get_event_type_display }}</td><td><span class="severity {{ event.severity|lower }}">{{ event.severity }}</span></td><td>{{ event.confidence|floatformat:2 }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <div class="empty">No events recorded yet.</div>
+  {% endif %}
+</section>
+<script>
+(() => {
+  const video = document.querySelector('.browser-camera');
+  const aiFeed = document.querySelector('.camera-stream');
+  const status = document.querySelector('#camera-status');
+  const select = document.querySelector('#camera-device');
+  let stream;
+  let alarmMuted = false;
+  let alarmAudio;
+  let sirenTimer;
+  let audioContext;
+
+  const setStatus = (message, live = false) => {
+    status.textContent = message;
+    status.classList.toggle('camera-live', live);
+  };
+
+  const loadDevices = async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    select.innerHTML = '<option value="">Default camera</option>';
+    devices.filter(device => device.kind === 'videoinput').forEach((device, index) => {
+      const option = document.createElement('option');
+      option.value = device.deviceId;
+      option.textContent = device.label || `Camera ${index + 1}`;
+      select.appendChild(option);
+    });
+  };
+
+  document.querySelector('#start-camera').addEventListener('click', async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus('Camera preview requires HTTPS or localhost.');
+      return;
+    }
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: select.value ? { deviceId: { exact: select.value } } : { facingMode: 'user' },
+        audio: false
+      });
+      video.srcObject = stream;
+      video.hidden = false;
+      aiFeed.hidden = true;
+      setStatus('Browser camera preview is live.', true);
+      await loadDevices();
+    } catch (error) {
+      setStatus(error.name === 'NotAllowedError' ? 'Camera permission was denied.' : `Camera unavailable: ${error.message}`);
+    }
+  });
+
+  document.querySelector('#stop-camera').addEventListener('click', () => {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+    video.hidden = true;
+    aiFeed.hidden = false;
+    setStatus('● Live AI Surveillance Stream Active', true);
+  });
+
+  loadDevices().catch(() => {});
+
+  document.querySelector('#refresh-stream')?.addEventListener('click', () => {
+    aiFeed.src = '{{ camera_stream_url }}?t=' + Date.now();
+    setStatus('🔄 Refreshing camera stream...', true);
+  });
+
+  aiFeed.addEventListener('load', () => {
+    setStatus('● Live AI Surveillance Stream Active', true);
+  });
+
+  aiFeed.addEventListener('error', () => {
+    setStatus('⚠️ Camera feed reconnecting...', false);
+    setTimeout(() => {
+      aiFeed.src = '{{ camera_stream_url }}?t=' + Date.now();
+    }, 2500);
+  });
+
+  document.querySelector('#mute-alarm').addEventListener('click', (event) => {
+    alarmMuted = !alarmMuted;
+    event.target.textContent = alarmMuted ? 'Unmute siren' : 'Mute siren';
+    document.querySelector('#alarm-state').textContent = alarmMuted ? 'Siren muted' : 'Siren armed';
+    if (alarmMuted && alarmAudio) alarmAudio.pause();
+  });
+
+  const playBrowserSiren = () => {
+    if (alarmMuted || sirenTimer) return;
+    const context = audioContext;
+    if (!context) return;
+    const gain = context.createGain();
+    gain.gain.value = 0.35;
+    gain.connect(context.destination);
+    const start = performance.now();
+    const sound = () => {
+      const elapsed = performance.now() - start;
+      if (elapsed >= 2600 || alarmMuted) {
+        gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.1);
+        setTimeout(() => context.close(), 150);
+        sirenTimer = null;
+        return;
+      }
+      const oscillator = context.createOscillator();
+      oscillator.type = 'square';
+      oscillator.frequency.value = Math.floor(elapsed / 350) % 2 ? 760 : 1180;
+      oscillator.connect(gain);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.3);
+      setTimeout(sound, 300);
+    };
+    sirenTimer = true;
+    context.resume().then(sound).catch(() => { sirenTimer = null; });
+  };
+
+  const syncAndPlayAllCameraVideos = () => {
+    document.querySelectorAll('.camera-video').forEach(video => {
+      video.setAttribute('loop', 'true');
+      video.loop = true;
+      video.muted = true;
+      video.playsInline = true;
+      if (video.paused || video.ended) {
+        if (video.ended) video.currentTime = 0;
+        video.play().catch(() => {});
+      }
+    });
+  };
+
+  const formatTime = seconds => {
+    seconds = Math.max(0, Math.floor(seconds || 0));
+    return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  };
+
+  const updateCameraCard = data => {
+    if (!data) return;
+    const videoUrl = data.analyzed_video_url;
+
+    const cameraCards = [...document.querySelectorAll('.location-status')];
+    const cameraCard = cameraCards.find(card => 
+      (data.camera_id && String(card.dataset.cameraId) === String(data.camera_id)) || 
+      (data.camera && card.dataset.cameraName.trim().toLowerCase() === data.camera.trim().toLowerCase())
+    );
+
+    if (cameraCard) {
+      let cameraVideo = cameraCard.querySelector('.camera-video');
+      let statusText = cameraCard.querySelector('.camera-video-status');
+
+      if (!statusText) {
+        statusText = document.createElement('small');
+        statusText.className = 'camera-video-status';
+        cameraCard.insertBefore(statusText, cameraCard.firstChild);
+      }
+      statusText.textContent = `Video: ${data.status}`;
+
+      if (videoUrl) {
+        if (cameraVideo) {
+          if (cameraVideo.getAttribute('data-src') !== videoUrl) {
+            cameraVideo.setAttribute('data-src', videoUrl);
+            cameraVideo.src = videoUrl;
+            cameraVideo.muted = true;
+            cameraVideo.loop = true;
+            cameraVideo.playsInline = true;
+            cameraVideo.load();
+            const p = cameraVideo.play();
+            if (p) p.catch(() => {});
+          }
+        } else {
+          cameraCard.insertAdjacentHTML('beforeend', `<video class="camera-video" data-src="${videoUrl}" controls autoplay loop muted playsinline preload="auto" src="${videoUrl}"></video>`);
+          cameraVideo = cameraCard.querySelector('.camera-video');
+          if (cameraVideo) {
+            cameraVideo.muted = true;
+            cameraVideo.loop = true;
+            cameraVideo.playsInline = true;
+            cameraVideo.addEventListener('ended', () => { cameraVideo.currentTime = 0; cameraVideo.play().catch(() => {}); });
+            const p = cameraVideo.play();
+            if (p) p.catch(() => {});
+          }
+        }
+      }
+    }
+  };
+
+  const renderAnalysis = data => {
+    const result = document.querySelector('#analysis-result');
+    const resultBadge = document.querySelector('#analysis-result-badge');
+    const output = document.querySelector('#analyzed-video');
+    result.hidden = false;
+    resultBadge.textContent = data.overall_result;
+    resultBadge.className = `severity ${data.dangerous_events ? 'critical' : 'low'}`;
+    if (data.analyzed_video_url) { output.src = data.analyzed_video_url; output.load(); output.play().catch(() => {}); }
+
+    updateCameraCard(data);
+
+    document.querySelector('#analysis-summary').innerHTML = `<b>${data.video_name}</b><p>${data.camera} · ${data.camera_location} · Zone ${data.zone}</p><div class="result-grid"><span>Duration <b>${formatTime(data.duration_seconds)}</b></span><span>Persons <b>${data.persons_detected}</b></span><span>Dangerous events <b>${data.dangerous_events}</b></span><span>Falls <b>${data.falls_detected}</b></span><span>Fire/smoke <b>${data.fire_smoke_detections}</b></span><span>Restricted entries <b>${data.restricted_violations}</b></span></div>`;
+    document.querySelector('#analysis-timeline').innerHTML = data.events.length ? data.events.map(event => `<button class="timeline-event ${event.severity.toLowerCase()}" data-time="${event.time}"><b>${formatTime(event.time)}</b> ${event.type}</button>`).join('') : '<span class="muted">No events detected in this video.</span>';
+    document.querySelectorAll('.timeline-event').forEach(button => button.addEventListener('click', () => { output.currentTime = Number(button.dataset.time); output.play(); }));
+
+    // sync cards
+    if (data.id) {
+      document.querySelectorAll('.past-video-card').forEach(card => {
+        card.classList.toggle('card-active', String(card.dataset.analysisId) === String(data.id));
+      });
+      const pastSelect = document.querySelector('#past-video-select');
+      if (pastSelect) pastSelect.value = String(data.id);
+    }
+
+    syncAndPlayAllCameraVideos();
+  };
+
+  const loadAnalysis = async (analysisId) => {
+    if (!analysisId) return;
+    try {
+      const resp = await fetch(`/api/video-analysis/${analysisId}/`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      renderAnalysis(data);
+    } catch (e) {
+      console.error('Failed to load video analysis:', e);
+    }
+  };
+  window.loadAnalysis = loadAnalysis;
+
+  const pastSelect = document.querySelector('#past-video-select');
+  if (pastSelect) {
+    pastSelect.addEventListener('change', (e) => {
+      if (e.target.value) loadAnalysis(e.target.value);
+    });
+  }
+
+  document.querySelectorAll('.past-video-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.analysisId;
+      if (id) loadAnalysis(id);
+    });
+  });
+
+  document.querySelectorAll('.location-status').forEach(card => {
+    card.style.cursor = 'pointer';
+    card.title = 'Click to inspect camera video in Output Screen';
+    card.addEventListener('click', () => {
+      const vid = card.querySelector('.camera-video');
+      if (vid && vid.src) {
+        const output = document.querySelector('#analyzed-video');
+        if (output) {
+          output.src = vid.src;
+          output.load();
+          output.play().catch(() => {});
+          document.querySelector('#analysis-result')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+    });
+  });
+
+  window.addEventListener('load', () => {
+    syncAndPlayAllCameraVideos();
+    const initialId = {{ latest_analysis.id|default:"null" }};
+    if (initialId) loadAnalysis(initialId);
+  });
+  document.addEventListener('DOMContentLoaded', syncAndPlayAllCameraVideos);
+  setInterval(syncAndPlayAllCameraVideos, 1000);
+
+  const pollAnalysis = async statusUrl => {
+    try {
+      const response = await fetch(statusUrl);
+      if (!response.ok) {
+        setTimeout(() => pollAnalysis(statusUrl), 2000);
+        return;
+      }
+      const data = await response.json();
+      if (data.camera_alert) playBrowserSiren();
+      if (data.camera_alert && data.camera) {
+        document.querySelectorAll('.location-status').forEach(card => {
+          const cameraName = card.querySelector('b');
+          if (cameraName && cameraName.textContent.trim() === data.camera) {
+            card.classList.add('location-alert');
+            if (!card.querySelector('strong')) card.insertAdjacentHTML('beforeend', '<strong> ALERT</strong>');
+          }
+        });
+      }
+      document.querySelector('#analysis-progress').style.width = `${data.progress}%`;
+      document.querySelector('#upload-status').textContent = data.status === 'FAILED' ? (data.error || 'Analysis failed.') : `${data.status} · ${data.progress}% complete`;
+      
+      // Update the camera card immediately on every poll tick
+      updateCameraCard(data);
+
+      if (data.status === 'COMPLETED' || data.status === 'FAILED') { renderAnalysis(data); return; }
+      setTimeout(() => pollAnalysis(statusUrl), 1000);
+    } catch (err) {
+      setTimeout(() => pollAnalysis(statusUrl), 2000);
+    }
+  };
+  document.querySelector('#upload-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (AudioContext && !audioContext) audioContext = new AudioContext();
+    if (audioContext?.state === 'suspended') audioContext.resume().catch(() => {});
+    const formData = new FormData(event.target);
+    document.querySelector('#upload-status').textContent = 'Uploading video...';
+    try {
+      const response = await fetch('/api/video-analysis/upload/', { 
+        method: 'POST', 
+        body: formData, 
+        headers: { 'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value } 
+      });
+      const data = await response.json();
+      if (!response.ok) { document.querySelector('#upload-status').textContent = data.error || 'Upload failed.'; return; }
+      pollAnalysis(data.status_url);
+    } catch (err) {
+      document.querySelector('#upload-status').textContent = 'Upload failed. Please check network connection and try again.';
+    }
+  });
+})();
+</script>
+{% endblock %}
